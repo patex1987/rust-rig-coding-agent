@@ -1,0 +1,6 @@
+# Cursor metadata for the clean-architecture canonical rule.
+# Used by .ai/sync.sh to generate .cursor/skills/clean-architecture/SKILL.md
+
+type: skill
+skillName: clean-architecture
+description: "Enforces clean architecture in a Rust service—pure domain layer, inward dependencies, trait-based abstractions. Use when adding features, modifying code, or refactoring in this Rust codebase to keep domains pure and layers correctly ordered."

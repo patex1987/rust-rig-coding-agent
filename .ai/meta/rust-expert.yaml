@@ -1,0 +1,6 @@
+# Cursor metadata for the rust-expert canonical rule.
+# Used by .ai/sync.sh to generate .cursor/rules/rust-expert.mdc
+
+type: rule
+description: "Apply when writing or editing Rust code, especially async/await, tokio, concurrency, channels, or error handling. Use for .rs files, Cargo.toml, and Rust architecture or testing questions."
+alwaysApply: false
