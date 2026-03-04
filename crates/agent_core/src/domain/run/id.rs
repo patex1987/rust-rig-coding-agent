@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use uuid::Uuid;
 
 /// Strongly typed identifier for a `Run`.
@@ -15,5 +16,11 @@ impl RunId {
 impl From<Uuid> for RunId {
     fn from(value: Uuid) -> Self {
         RunId(value)
+    }
+}
+
+impl fmt::Display for RunId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
     }
 }

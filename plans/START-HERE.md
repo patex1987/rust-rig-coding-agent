@@ -13,29 +13,39 @@
 
 ## What You're Building Today
 
-Three new files with ~315 lines of Rust code total:
+You will implement and test the core domain types for the agent execution model.
+
+**Important design note (Clean Architecture):** the `Run` entity should be a pure data structure (constructor + getters). State transition logic lives in a *domain service* that returns a new `Run` instead of mutating the existing one.
+
+Expected changes are centered around these domain modules:
 
 ```
 crates/agent_core/src/domain/
-├── error.rs          ← Create: Domain error types
-├── run.rs            ← Create: Run entity + state machine  
-├── event.rs          ← Update: Event types (currently placeholder)
-└── mod.rs            ← Update: Export new types
+├── error.rs                 ← Domain-wide error types (may already exist)
+├── event.rs                 ← RunEvent + envelope
+├── run/                     ← Run domain module
+│   ├── entity.rs            ← Run entity (data + getters only)
+│   ├── id.rs                ← RunId newtype
+│   ├── status.rs            ← RunStatus enum
+│   ├── error.rs             ← Run-scoped errors (if needed)
+│   ├── state_machine.rs     ← Create/Update: RunStateTransition service (planned)
+│   └── mod.rs               ← Exports
+└── mod.rs                   ← Re-exports for convenience
 ```
 
 ## The 30-Second Version
 
-1. Create error types for domain invariants
-2. Create Run entity with status state machine
-3. Update events with RunEvent enum
+1. Ensure domain error types cover invariant violations and invalid transitions
+2. Implement `Run` as a pure entity + implement transitions in `RunStateTransition`
+3. Update events with `RunEvent` + `RunEventEnvelope`
 4. Write tests for everything
 5. Run `cargo test` and fix until green ✅
 
 ## Step-by-Step Implementation
 
-### Step 1: Create Error Types (15 min)
+### Step 1: Create / Verify Error Types (15 min)
 
-Create `crates/agent_core/src/domain/error.rs`:
+Create or update [`crates/agent_core/src/domain/error.rs`](../crates/agent_core/src/domain/error.rs) to include transition and invariant errors (see full list in [`mission-01-domain-core.md`](mission-01-domain-core.md)).
 
 ```rust
 #[derive(Debug, Clone, PartialEq)]
@@ -69,9 +79,13 @@ impl std::error::Error for DomainError {}
 
 ✅ **Verify**: `cargo check --package agent_core`
 
-### Step 2: Create Run Types (30 min)
+### Step 2: Implement Run Types (30 min)
 
-Create `crates/agent_core/src/domain/run.rs`:
+Work in the `run/` module:
+
+- [`crates/agent_core/src/domain/run/id.rs`](../crates/agent_core/src/domain/run/id.rs:1): `RunId`
+- [`crates/agent_core/src/domain/run/status.rs`](../crates/agent_core/src/domain/run/status.rs:1): `RunStatus`
+- [`crates/agent_core/src/domain/run/entity.rs`](../crates/agent_core/src/domain/run/entity.rs:1): `Run` entity (constructor + getters only)
 
 ```rust
 use uuid::Uuid;
@@ -112,61 +126,32 @@ pub struct Run {
     finished_at: Option<DateTime<Utc>>,
 }
 
-// 4. Implementation
-impl Run {
-    pub fn new(
-        id: RunId,
-        conversation_id: ConversationId,
-        target_turn_id: TurnId,
-    ) -> Self {
-        Self {
-            id,
-            conversation_id,
-            target_turn_id,
-            status: RunStatus::Pending,
-            started_at: None,
-            finished_at: None,
-        }
-    }
-    
-    // Getters
-    pub fn id(&self) -> RunId { self.id }
-    pub fn status(&self) -> RunStatus { self.status }
-    pub fn started_at(&self) -> Option<DateTime<Utc>> { self.started_at }
-    pub fn finished_at(&self) -> Option<DateTime<Utc>> { self.finished_at }
-    
-    // State transitions - implement these!
-    pub fn start(&mut self) -> Result<(), DomainError> {
-        todo!("Implement: Pending -> Running with validation")
-    }
-    
-    pub fn request_cancel(&mut self) -> Result<(), DomainError> {
-        todo!("Implement: Running -> CancelRequested")
-    }
-    
-    pub fn mark_succeeded(&mut self) -> Result<(), DomainError> {
-        todo!("Implement: Running/CancelRequested -> Succeeded")
-    }
-    
-    pub fn mark_failed(&mut self) -> Result<(), DomainError> {
-        todo!("Implement: Running/CancelRequested -> Failed")
-    }
-    
-    pub fn confirm_cancelled(&mut self) -> Result<(), DomainError> {
-        todo!("Implement: CancelRequested -> Cancelled")
-    }
-}
+// State transitions live in a domain service (see Step 3).
 ```
 
 ✅ **Verify**: `cargo check --package agent_core`
 
-**Your task**: Replace the `todo!()` macros with actual state transition logic!
+💡 **Hint**: Use the service pattern: transitions take `&Run` and return `Result<Run, DomainError>`.
 
-💡 **Hint**: See [`rust-patterns-reference.md`](rust-patterns-reference.md) for the pattern
+### Step 3: Implement RunStateTransition (45 min)
 
-### Step 3: Add Run Tests (45 min)
+Create/update `crates/agent_core/src/domain/run/state_machine.rs` with:
 
-Add at bottom of `run.rs`:
+- `pub struct RunStateTransition;`
+- pure transition functions:
+  - `start(run: &Run) -> Result<Run, DomainError>`
+  - `request_cancel(run: &Run) -> Result<Run, DomainError>`
+  - `mark_succeeded(run: &Run) -> Result<Run, DomainError>`
+  - `mark_failed(run: &Run) -> Result<Run, DomainError>`
+  - `confirm_cancelled(run: &Run) -> Result<Run, DomainError>`
+
+Each transition validates the current status and returns a new `Run` (clone + field updates), without mutating the input.
+
+✅ **Verify**: `cargo check --package agent_core`
+
+### Step 4: Add Tests (45 min)
+
+Add tests next to the transition logic (recommended: in `crates/agent_core/src/domain/run/state_machine.rs`).
 
 ```rust
 #[cfg(test)]
@@ -188,11 +173,9 @@ mod tests {
     
     #[test]
     fn can_start_pending_run() {
-        let mut run = Run::new(RunId::new(), ConversationId::new(), TurnId::new());
-        
-        let result = run.start();
-        
-        assert!(result.is_ok());
+        let run = Run::new(RunId::new(), ConversationId::new(), TurnId::new());
+        let run = RunStateTransition::start(&run).unwrap();
+
         assert_eq!(run.status(), RunStatus::Running);
         assert!(run.started_at().is_some());
     }
@@ -203,7 +186,7 @@ mod tests {
 
 ✅ **Verify**: `cargo test --package agent_core`
 
-### Step 4: Update Events (30 min)
+### Step 5: Update Events (30 min)
 
 Replace content in `crates/agent_core/src/domain/event.rs`:
 
@@ -277,9 +260,9 @@ impl RunEventEnvelope {
 
 ✅ **Verify**: `cargo check --package agent_core`
 
-### Step 5: Update Module Exports (5 min)
+### Step 6: Update Module Exports (5 min)
 
-Update `crates/agent_core/src/domain/mod.rs`:
+Update [`crates/agent_core/src/domain/mod.rs`](../crates/agent_core/src/domain/mod.rs) and [`crates/agent_core/src/domain/run/mod.rs`](../crates/agent_core/src/domain/run/mod.rs) to re-export the new service type.
 
 ```rust
 pub mod conversation;
@@ -298,7 +281,7 @@ pub use error::DomainError;
 
 ✅ **Verify**: `cargo check --package agent_core`
 
-### Step 6: Final Verification (10 min)
+### Step 7: Final Verification (10 min)
 
 Run all quality checks:
 

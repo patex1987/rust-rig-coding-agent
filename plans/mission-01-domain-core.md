@@ -2,9 +2,11 @@
 
 ## Mission Overview
 
-Build the foundational domain types for the agent runtime: [`Run`](crates/agent_core/src/domain/run.rs), [`RunEvent`](crates/agent_core/src/domain/event.rs), [`RunEventEnvelope`](crates/agent_core/src/domain/event.rs), and domain-specific error types. This establishes the event-sourced execution model at the heart of the system.
+Build the foundational domain types for the agent runtime: [`Run`](../crates/agent_core/src/domain/run/entity.rs), `RunStateTransition` (planned), [`RunEvent`](../crates/agent_core/src/domain/event.rs), [`RunEventEnvelope`](../crates/agent_core/src/domain/event.rs), and domain-specific error types. This establishes the event-sourced execution model at the heart of the system.
 
-**Goal**: Create a pure, testable domain layer with strong invariants that enforce the execution lifecycle rules defined in [`docs/architecture.md`](docs/architecture.md) and [`docs/domain-model.md`](docs/domain-model.md).
+**Goal**: Create a pure, testable domain layer with strong invariants that enforce the execution lifecycle rules defined in [`docs/architecture.md`](../docs/architecture.md) and [`docs/domain-model.md`](../docs/domain-model.md).
+
+**Clean Architecture note:** keep the `Run` entity data-focused. Implement lifecycle transitions in a pure domain service (`RunStateTransition`) that takes `&Run` and returns a new `Run`.
 
 **Duration**: Small and focused - a few hours to one day.
 
@@ -68,12 +70,15 @@ graph TB
 
 ### Task 1: Create Run Entity
 
-**File**: `crates/agent_core/src/domain/run.rs`
+**Files**:
+- [`crates/agent_core/src/domain/run/entity.rs`](../crates/agent_core/src/domain/run/entity.rs)
+- [`crates/agent_core/src/domain/run/id.rs`](../crates/agent_core/src/domain/run/id.rs)
+- [`crates/agent_core/src/domain/run/status.rs`](../crates/agent_core/src/domain/run/status.rs)
 
 **What to build**:
 - `RunId` newtype wrapper around `Uuid`
 - `RunStatus` enum with variants: `Pending`, `Running`, `CancelRequested`, `Succeeded`, `Failed`, `Cancelled`
-- `Run` struct with fields:
+- `Run` struct with fields (data + getters only):
   ```rust
   pub struct Run {
       id: RunId,
@@ -85,17 +90,17 @@ graph TB
   }
   ```
 
-**State Machine**:
+**State Machine** (business rules):
 ```mermaid
 stateDiagram-v2
     [*] --> Pending
-    Pending --> Running: start()
-    Running --> CancelRequested: request_cancel()
-    Running --> Succeeded: mark_succeeded()
-    Running --> Failed: mark_failed()
-    CancelRequested --> Cancelled: confirm_cancelled()
-    CancelRequested --> Succeeded: mark_succeeded()
-    CancelRequested --> Failed: mark_failed()
+    Pending --> Running: RunStateTransition::start(&Run)
+    Running --> CancelRequested: RunStateTransition::request_cancel(&Run)
+    Running --> Succeeded: RunStateTransition::mark_succeeded(&Run)
+    Running --> Failed: RunStateTransition::mark_failed(&Run)
+    CancelRequested --> Cancelled: RunStateTransition::confirm_cancelled(&Run)
+    CancelRequested --> Succeeded: RunStateTransition::mark_succeeded(&Run)
+    CancelRequested --> Failed: RunStateTransition::mark_failed(&Run)
     Succeeded --> [*]
     Failed --> [*]
     Cancelled --> [*]
@@ -103,18 +108,15 @@ stateDiagram-v2
 
 **Key methods to implement**:
 - `new()` - creates Run in `Pending` status
-- `start() -> Result<(), DomainError>` - transitions to `Running`
-- `request_cancel() -> Result<(), DomainError>` - transitions to `CancelRequested`
-- `mark_succeeded() -> Result<(), DomainError>` - transitions to `Succeeded`
-- `mark_failed() -> Result<(), DomainError>` - transitions to `Failed`
-- `confirm_cancelled() -> Result<(), DomainError>` - transitions to `Cancelled`
 - Getters for all fields
+
+`Run` should not expose mutable transition methods (`&mut self`). Transition logic lives in a domain service (see Task 2).
 
 **Rust concepts practiced**:
 - Newtype pattern for `RunId`
 - State machine modeling with enums
 - Builder pattern (optional)
-- `Result<(), E>` for state transitions
+- `Result<Run, E>` for state transitions (pure functions returning a new value)
 - Conditional logic and pattern matching
 
 **Invariants to enforce**:
@@ -124,7 +126,33 @@ stateDiagram-v2
 - `finished_at` must be `Some` for terminal states
 - Cannot transition out of terminal states
 
-### Task 2: Define RunEvent Enum
+### Task 2: Implement Run State Machine as a Domain Service
+
+**File**: `crates/agent_core/src/domain/run/state_machine.rs` (planned)
+
+Implement `RunStateTransition` as a pure domain service:
+
+```rust
+pub struct RunStateTransition;
+
+impl RunStateTransition {
+    pub fn start(run: &Run) -> Result<Run, DomainError> { /* ... */ }
+    pub fn request_cancel(run: &Run) -> Result<Run, DomainError> { /* ... */ }
+    pub fn mark_succeeded(run: &Run) -> Result<Run, DomainError> { /* ... */ }
+    pub fn mark_failed(run: &Run) -> Result<Run, DomainError> { /* ... */ }
+    pub fn confirm_cancelled(run: &Run) -> Result<Run, DomainError> { /* ... */ }
+}
+```
+
+Each method:
+- takes `&Run`
+- validates the transition based on `RunStatus`
+- returns an updated `Run` (typically `run.clone()` with updated fields)
+- performs no side effects (no IO)
+
+This keeps entities data-focused and puts business rules in an orchestrating domain service.
+
+### Task 3: Define RunEvent Enum
 
 **File**: `crates/agent_core/src/domain/event.rs`
 
@@ -263,9 +291,9 @@ impl std::error::Error for DomainError {}
 - `Display` and `Error` trait implementation
 - Error message formatting
 
-### Task 5: Unit Tests for Run
+### Task 5: Unit Tests for Run Transitions
 
-**File**: `crates/agent_core/src/domain/run.rs` (at bottom of file)
+**File**: `crates/agent_core/src/domain/run/state_machine.rs` (planned, at bottom of file)
 
 **Tests to write**:
 ```rust
@@ -335,8 +363,9 @@ mod tests {
 ### Task 7: Module Exports and Documentation
 
 **Files to update**:
-- `crates/agent_core/src/domain/mod.rs` - export new modules
-- `crates/agent_core/src/lib.rs` - may need to expose domain types publicly
+- [`crates/agent_core/src/domain/run/mod.rs`](../crates/agent_core/src/domain/run/mod.rs) - export `RunStateTransition`
+- [`crates/agent_core/src/domain/mod.rs`](../crates/agent_core/src/domain/mod.rs) - export new modules + re-exports
+- [`crates/agent_core/src/lib.rs`](../crates/agent_core/src/lib.rs) - may need to expose domain types publicly
 
 **What to add**:
 ```rust
@@ -361,7 +390,7 @@ Each file should have a module doc comment explaining its purpose.
 ## Acceptance Criteria
 
 ### Functional Requirements
-- ✅ All `RunStatus` state transitions work correctly
+- ✅ All `RunStatus` state transitions work correctly via `RunStateTransition`
 - ✅ Invalid state transitions return appropriate `DomainError`
 - ✅ All V1 `RunEvent` variants are defined
 - ✅ `RunEventEnvelope` properly wraps events with sequencing
@@ -441,11 +470,11 @@ Once this mission is complete, you'll be ready to:
 
 ## References
 
-- Architecture: [`docs/architecture.md`](docs/architecture.md:1)
-- Domain Model: [`docs/domain-model.md`](docs/domain-model.md:1)
+- Architecture: [`docs/architecture.md`](../docs/architecture.md:1)
+- Domain Model: [`docs/domain-model.md`](../docs/domain-model.md:1)
 - Rust Error Handling: [Rust Book Chapter 9](https://doc.rust-lang.org/book/ch09-00-error-handling.html)
 - Rust Testing: [Rust Book Chapter 11](https://doc.rust-lang.org/book/ch11-00-testing.html)
-- Clean Architecture: [`.ai/rules/clean-architecture.md`](.ai/rules/clean-architecture.md:1)
+- Clean Architecture: [`.ai/rules/clean-architecture.md`](../.ai/rules/clean-architecture.md:1)
 
 ## Questions to Consider While Building
 

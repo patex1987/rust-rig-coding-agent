@@ -77,36 +77,43 @@ match error {
 **Purpose**: Explicit error handling, no exceptions
 
 ```rust
-// Function that can fail
-pub fn start(&mut self) -> Result<(), DomainError> {
-    match self.status {
-        RunStatus::Pending => {
-            self.status = RunStatus::Running;
-            self.started_at = Some(Utc::now());
-            Ok(())
+// Prefer pure transitions via a domain service.
+// This keeps entities data-focused and makes transitions composable.
+
+pub struct RunStateTransition;
+
+impl RunStateTransition {
+    pub fn start(run: &Run) -> Result<Run, DomainError> {
+        match run.status() {
+            RunStatus::Pending => {
+                let mut new_run = run.clone();
+                new_run.status = RunStatus::Running;
+                new_run.started_at = Some(Utc::now());
+                Ok(new_run)
+            }
+            current => Err(DomainError::InvalidStateTransition {
+                from: current,
+                to: RunStatus::Running,
+                reason: "Can only start a pending run".to_string(),
+            }),
         }
-        _ => Err(DomainError::InvalidStateTransition {
-            from: self.status.clone(),
-            to: RunStatus::Running,
-            reason: "Can only start a pending run".to_string(),
-        }),
     }
 }
 
 // Using the result
-let mut run = Run::new(...);
+let run = Run::new(...);
 
 // Option 1: Match on result
-match run.start() {
-    Ok(()) => println!("Started successfully"),
+match RunStateTransition::start(&run) {
+    Ok(started) => println!("Started successfully: {:?}", started.status()),
     Err(e) => println!("Failed to start: {}", e),
 }
 
 // Option 2: Use ? to propagate errors
-run.start()?; // Returns early if error
+let started = RunStateTransition::start(&run)?;
 
 // Option 3: Unwrap (only in tests!)
-run.start().unwrap(); // Panics on error - OK in tests
+let started = RunStateTransition::start(&run).unwrap();
 ```
 
 ## Struct with Private Fields
@@ -139,22 +146,19 @@ impl Run {
             finished_at: None,
         }
     }
-    
+
     // Getters - controlled read access
     pub fn id(&self) -> RunId {
-        self.id  // RunId is Copy, so this copies
+        self.id
     }
-    
+
     pub fn status(&self) -> RunStatus {
-        self.status.clone()  // Or derive Copy on RunStatus
-    }
-    
-    // State transitions - only way to change status
-    pub fn start(&mut self) -> Result<(), DomainError> {
-        // Validates before changing!
-        // Cannot set status to invalid state directly
+        self.status
     }
 }
+
+// State transitions are implemented outside the entity (domain service).
+// See `RunStateTransition` above.
 ```
 
 **Why private fields?**:

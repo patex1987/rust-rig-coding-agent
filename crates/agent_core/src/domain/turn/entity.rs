@@ -1,32 +1,9 @@
 use crate::domain::conversation::ConversationId;
 use crate::domain::run::RunId;
+use crate::domain::turn::id::TurnId;
+use crate::domain::turn::role::{TurnKind, TurnRole};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
-
-/// Strongly typed identifier for a `Turn`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct TurnId(Uuid);
-
-impl TurnId {
-    pub fn into_uuid(self) -> Uuid {
-        self.0
-    }
-}
-
-impl From<Uuid> for TurnId {
-    fn from(value: Uuid) -> Self {
-        TurnId(value)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-/// Author of an immutable turn inside a conversation.
-pub enum TurnRole {
-    User,
-    Assistant,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 /// Immutable message node in a conversation tree.
@@ -39,13 +16,6 @@ pub struct Turn {
     pub content: String,
     pub created_at: DateTime<Utc>,
     pub kind: TurnKind,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "role", rename_all = "snake_case")]
-pub enum TurnKind {
-    User,
-    Assistant { produced_by_run_id: RunId },
 }
 
 impl Turn {
@@ -119,6 +89,7 @@ impl Turn {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+    use uuid::Uuid;
 
     #[test]
     fn assistant_turn_exposes_run_id_and_role() {

@@ -5,7 +5,8 @@
 ```mermaid
 graph LR
     subgraph "New Files to Create"
-        RE[run.rs<br/>Run Entity<br/>RunId<br/>RunStatus]
+        RE[run/<br/>Run Entity (data + getters)<br/>RunId<br/>RunStatus]
+        SM[run/state_machine.rs<br/>RunStateTransition service]
         EV[event.rs update<br/>RunEvent enum<br/>RunEventEnvelope<br/>LlmAction]
         ER[error.rs<br/>DomainError<br/>Display impl]
     end
@@ -17,6 +18,8 @@ graph LR
     
     RE --> C
     RE --> T
+    SM --> RE
+    SM --> ER
     RE --> ER
     EV --> RE
     
@@ -31,10 +34,11 @@ graph LR
 
 | File | What's Inside | Lines of Code | Complexity |
 |------|---------------|---------------|------------|
-| [`crates/agent_core/src/domain/run.rs`](crates/agent_core/src/domain/run.rs) | `RunId`, `RunStatus`, `Run` struct + state machine | ~150 | ⭐⭐ |
-| [`crates/agent_core/src/domain/event.rs`](crates/agent_core/src/domain/event.rs) | `RunEvent` enum, `RunEventEnvelope`, `LlmAction` | ~100 | ⭐ |
-| [`crates/agent_core/src/domain/error.rs`](crates/agent_core/src/domain/error.rs) | `DomainError`, trait impls | ~50 | ⭐ |
-| [`crates/agent_core/src/domain/mod.rs`](crates/agent_core/src/domain/mod.rs) | Module exports | ~15 | ⭐ |
+| [`crates/agent_core/src/domain/run/`](../crates/agent_core/src/domain/run/) | `Run` entity (`entity.rs`), `RunId` (`id.rs`), `RunStatus` (`status.rs`) | ~150 | ⭐⭐ |
+| `crates/agent_core/src/domain/run/state_machine.rs` | `RunStateTransition` domain service (pure transitions, planned) | ~120 | ⭐⭐ |
+| [`crates/agent_core/src/domain/event.rs`](../crates/agent_core/src/domain/event.rs) | `RunEvent` enum, `RunEventEnvelope`, `LlmAction` | ~100 | ⭐ |
+| [`crates/agent_core/src/domain/error.rs`](../crates/agent_core/src/domain/error.rs) | `DomainError`, trait impls | ~50 | ⭐ |
+| [`crates/agent_core/src/domain/mod.rs`](../crates/agent_core/src/domain/mod.rs) | Module exports | ~15 | ⭐ |
 
 **Total**: ~315 lines of code, achievable in a few hours to one day.
 
@@ -58,13 +62,12 @@ graph LR
 ```mermaid
 flowchart TD
     Start([Start Mission 01]) --> Step1[1. Create error.rs<br/>DomainError types]
-    Step1 --> Step2[2. Create run.rs<br/>RunId + RunStatus]
-    Step2 --> Step3[3. Add Run struct<br/>with fields]
-    Step3 --> Step4[4. Implement state<br/>transition methods]
-    Step4 --> Step5[5. Write Run tests]
-    Step5 --> Step6[6. Update event.rs<br/>RunEvent + Envelope]
-    Step6 --> Step7[7. Write Event tests]
-    Step7 --> Step8[8. Update mod.rs<br/>exports]
+    Step1 --> Step2[2. Implement run/<br/>RunId + RunStatus + Run entity]
+    Step2 --> Step3[3. Implement run/state_machine.rs<br/>RunStateTransition service]
+    Step3 --> Step4[4. Write transition tests]
+    Step4 --> Step5[5. Update event.rs<br/>RunEvent + Envelope]
+    Step5 --> Step6[6. Write Event tests]
+    Step6 --> Step7[7. Update mod.rs<br/>exports]
     Step8 --> Verify{Run cargo test<br/>+ clippy}
     Verify -->|Pass| Done([Mission Complete! ✅])
     Verify -->|Fail| Fix[Fix issues]
@@ -79,19 +82,18 @@ flowchart TD
 
 ```markdown
 ### Setup
-- [ ] Read [`plans/mission-01-domain-core.md`](plans/mission-01-domain-core.md) - Full mission details
-- [ ] Read [`plans/rust-patterns-reference.md`](plans/rust-patterns-reference.md) - Rust patterns guide
+- [ ] Read [`plans/mission-01-domain-core.md`](mission-01-domain-core.md) - Full mission details
+- [ ] Read [`plans/rust-patterns-reference.md`](rust-patterns-reference.md) - Rust patterns guide
 - [ ] Ensure `cargo build` works in current state
 
 ### Implementation Order
-- [ ] Task 1: Create [`error.rs`](crates/agent_core/src/domain/error.rs) with `DomainError` enum
-- [ ] Task 2: Create [`run.rs`](crates/agent_core/src/domain/run.rs) with `RunId` and `RunStatus`
-- [ ] Task 3: Add `Run` struct with all fields
-- [ ] Task 4: Implement state transition methods (`start()`, `mark_succeeded()`, etc.)
-- [ ] Task 5: Write unit tests for `Run` (happy path + error cases)
-- [ ] Task 6: Update [`event.rs`](crates/agent_core/src/domain/event.rs) with `RunEvent` enum and `RunEventEnvelope`
+- [ ] Task 1: Create [`error.rs`](../crates/agent_core/src/domain/error.rs) with `DomainError` enum
+- [ ] Task 2: Implement [`run/`](../crates/agent_core/src/domain/run/) module (`id.rs`, `status.rs`, `entity.rs`)
+- [ ] Task 3: Implement `RunStateTransition` in `crates/agent_core/src/domain/run/state_machine.rs` (pure transitions)
+- [ ] Task 4: Write unit tests for transitions (happy path + error cases)
+- [ ] Task 6: Update [`event.rs`](../crates/agent_core/src/domain/event.rs) with `RunEvent` enum and `RunEventEnvelope`
 - [ ] Task 7: Write unit tests for events
-- [ ] Task 8: Update [`mod.rs`](crates/agent_core/src/domain/mod.rs) with exports
+- [ ] Task 8: Update [`mod.rs`](../crates/agent_core/src/domain/mod.rs) with exports
 
 ### Verification
 - [ ] `cargo fmt` - Format code
@@ -105,7 +107,7 @@ flowchart TD
 After completing Mission 01, you'll have:
 
 ### ✅ Working Code
-- Fully functional Run entity with state machine
+- Fully functional `Run` entity with state machine implemented via `RunStateTransition`
 - Complete event type system
 - Custom domain errors
 - Comprehensive test coverage
@@ -148,9 +150,11 @@ You'll know you're done when:
 If you get stuck:
 
 1. **Read compiler errors carefully** - Rust's compiler is excellent at explaining issues
-2. **Check [`plans/rust-patterns-reference.md`](plans/rust-patterns-reference.md)** - Common patterns and examples
+2. **Check [`plans/rust-patterns-reference.md`](rust-patterns-reference.md)** - Common patterns and examples
 3. **Run `cargo check`** - Faster than full build for finding issues
-4. **Look at existing code** - See how [`Turn`](crates/agent_core/src/domain/turn.rs) and [`Conversation`](crates/agent_core/src/domain/conversation.rs) are structured
+4. **Look at existing code** - See how `Turn` and `Conversation` are structured:
+   - `crates/agent_core/src/domain/turn/`
+   - `crates/agent_core/src/domain/conversation/`
 5. **Use `cargo doc --open`** - Read standard library documentation
 
 ## Next Mission Preview
@@ -165,8 +169,8 @@ But first, let's nail the fundamentals! 🚀
 
 ## Reference Documents
 
-- 📋 **Mission Details**: [`plans/mission-01-domain-core.md`](plans/mission-01-domain-core.md)
-- 📚 **Rust Patterns**: [`plans/rust-patterns-reference.md`](plans/rust-patterns-reference.md)
-- 🏗️ **Architecture**: [`docs/architecture.md`](docs/architecture.md)
-- 📖 **Domain Model**: [`docs/domain-model.md`](docs/domain-model.md)
-- 🗺️ **Project Plan**: [`docs/project_plan.md`](docs/project_plan.md)
+- 📋 **Mission Details**: [`plans/mission-01-domain-core.md`](mission-01-domain-core.md)
+- 📚 **Rust Patterns**: [`plans/rust-patterns-reference.md`](rust-patterns-reference.md)
+- 🏗️ **Architecture**: [`docs/architecture.md`](../docs/architecture.md)
+- 📖 **Domain Model**: [`docs/domain-model.md`](../docs/domain-model.md)
+- 🗺️ **Project Plan**: [`docs/project_plan.md`](../docs/project_plan.md)
